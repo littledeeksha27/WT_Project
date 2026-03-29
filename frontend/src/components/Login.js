@@ -8,43 +8,55 @@ function Login({ setCurrentPage, setCurrentUser }) {
 
   const handleLogin = async () => {
 
-    try{
+    // validation
+    if (!email || !password) {
+      alert("Please enter email and password");
+      return;
+    }
 
-      const res = await fetch("http://localhost:5000/api/login",{
-        method:"POST",
-        headers:{
-          "Content-Type":"application/json"
+    try {
+
+      const res = await fetch("http://localhost:5000/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({
           email: email.trim(),
-          password
+          password: password
         })
       });
 
-      const data = await res.json();
-
-      if(data.success){
-
-        setCurrentUser(data.user);
-
-        localStorage.setItem("user", JSON.stringify(data.user));
-
-        setCurrentPage("home");
-
-      }else{
-
-        alert(data.message);
-
+      // check server response
+      if (!res.ok) {
+        throw new Error("Server response error");
       }
 
-    }catch(error){
-      console.log(error);
-      alert("Server error");
+      const data = await res.json();
+
+      if (data.success) {
+
+        // store user in state
+        setCurrentUser(data.user);
+
+        // save user in local storage
+        localStorage.setItem("user", JSON.stringify(data.user));
+
+        // redirect to home page
+        setCurrentPage("home");
+
+      } else {
+        alert(data.message || "Login failed");
+      }
+
+    } catch (error) {
+      console.error("Login error:", error);
+      alert("Unable to connect to server");
     }
 
   };
 
-  return(
+  return (
 
     <div className="auth-container">
 
@@ -57,14 +69,14 @@ function Login({ setCurrentPage, setCurrentUser }) {
           type="email"
           placeholder="Enter Email"
           value={email}
-          onChange={(e)=>setEmail(e.target.value)}
+          onChange={(e) => setEmail(e.target.value)}
         />
 
         <input
           type="password"
           placeholder="Enter Password"
           value={password}
-          onChange={(e)=>setPassword(e.target.value)}
+          onChange={(e) => setPassword(e.target.value)}
         />
 
         <button onClick={handleLogin}>
@@ -72,8 +84,8 @@ function Login({ setCurrentPage, setCurrentUser }) {
         </button>
 
         <p className="switch">
-          Don't have an account? 
-          <span onClick={()=>setCurrentPage("register")}>
+          Don't have an account?
+          <span onClick={() => setCurrentPage("register")}>
             Register
           </span>
         </p>
@@ -87,3 +99,4 @@ function Login({ setCurrentPage, setCurrentUser }) {
 }
 
 export default Login;
+

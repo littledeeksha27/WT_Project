@@ -1,160 +1,124 @@
-import { useState, useRef } from "react";
-import students from "../data/Students";
+import { useState, useEffect } from "react";
+import socket from "../socket";
+import Conversation from "./Conversation";
 import "../style/livechat.css";
 
-function LiveChat({ setCurrentPage, setAcceptedUser }) {
+function LiveChat({ setCurrentPage }) {
+  const [students, setStudents] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [acceptedUser, setAcceptedUser] = useState(null);
 
-  const [connectionStatus, setConnectionStatus] = useState({});
-  const [query, setQuery] = useState("");
-  const [expand, setExpand] = useState(false);
+  const currentUser = JSON.parse(localStorage.getItem("user"));
 
-  const searchRef = useRef(null);
-
-  /* CONNECT REQUEST */
-
-  const handleConnect = (student) => {
-
-    setConnectionStatus(prev => ({
-      ...prev,
-      [student.id]: "loading"
-    }));
-
-    setTimeout(() => {
-
-      setConnectionStatus(prev => ({
-        ...prev,
-        [student.id]: "requested"
-      }));
-
-      const audio = new Audio(
-        "https://cdn.pixabay.com/download/audio/2022/03/15/audio_115b9b4b9b.mp3"
+  const fetchStudents = async () => {
+    try {
+      const res = await fetch(
+        `http://localhost:5000/api/students?currentUserId=${currentUser.id}`
       );
-
-      audio.play().catch(() => {});
-
-      setTimeout(() => {
-
-        setAcceptedUser(student);
-        setCurrentPage("conversation");
-
-      }, 3000);
-
-    }, 1000);
+      const data = await res.json();
+      if (data.success) setStudents(data.students);
+    } catch (err) {
+      console.log(err);
+    }
   };
 
+  useEffect(() => {
+    if (!currentUser) return;
 
-  /* SEARCH FILTER */
+    fetchStudents();
 
-  const filteredStudents = students.filter((student) =>
-    student.name.toLowerCase().includes(query.toLowerCase()) ||
-    student.course.toLowerCase().includes(query.toLowerCase())
-  );
+    socket.emit("registerUser", currentUser.id);
 
+    socket.on("receiveRequest", ({ senderId, name }) => {
+      setRequests((prev) => [...prev, { id: senderId, name: name || "User" }]);
+    });
 
+    socket.on("requestAccepted", ({ userId, name }) => {
+      setAcceptedUser({ id: userId, name: name || "User" });
+      setRequests((prev) => prev.filter((r) => r.id !== userId));
+    });
+
+    return () => {
+      socket.off("receiveRequest");
+      socket.off("requestAccepted");
+    };
+  }, []);
+
+  const handleConnect = (student) => {
+    socket.emit("sendRequest", {
+      senderId: currentUser.id,
+      receiverId: student.id,
+    });
+  };
+
+  const acceptRequest = (senderId) => {
+    socket.emit("acceptRequest", {
+      senderId,
+      receiverId: currentUser.id,
+    });
+
+    setAcceptedUser({ id: senderId, name: "User" });
+    setRequests((prev) => prev.filter((r) => r.id !== senderId));
+  };
+
+  // Show conversation if a user is accepted
+  if (acceptedUser) {
+    return (
+      <Conversation
+        currentUser={currentUser}
+        otherUser={acceptedUser}
+        onClose={() => setAcceptedUser(null)} // back to live chat page
+      />
+    );
+  }
+
+  // Main LiveChat page (students + requests)
   return (
-
     <div className="livechat-page">
+      {/* 🔙 BACK BUTTON */}
+      <button
+        className="back-home-btn"
+        onClick={() => setCurrentPage("home")}
+      >
+        ⬅ Back to Home
+      </button>
 
-      {/* ================= NAVBAR ================= */}
+      <h1>Students</h1>
 
-      <div className="chat-navbar">
-
-        {/* BACK BUTTON */}
-
-        <button
-          className="back-home-btn"
-          onClick={() => setCurrentPage("home")}
-        >
-          ← Back
-        </button>
-
-
-        {/* SEARCH BAR */}
-
-        <div className="nav-center" ref={searchRef}>
-
-          <div className={`search-container ${expand ? "active" : ""}`}>
-
-            <input
-              type="text"
-              className="search-input"
-              placeholder="Search students or courses..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-
-            <button
-              className="search-icon"
-              onClick={() => setExpand(!expand)}
-            >
-              🔍
-            </button>
-
-          </div>
-
+      {requests.length > 0 && <h2>Connection Requests</h2>}
+      {requests.map((user) => (
+        <div key={user.id} className="request-card">
+          <p>{user.name} wants to connect</p>
+          <button onClick={() => acceptRequest(user.id)}>Accept</button>
         </div>
-
-
-        {/* EMPTY RIGHT SIDE (for alignment) */}
-
-        <div style={{ width: "80px" }}></div>
-
-      </div>
-
-
-      {/* ================= HEADER ================= */}
-
-      <h1>Connect With Study Partners</h1>
-      <p>Find students studying similar subjects.</p>
-
-
-      {/* ================= STUDENT GRID ================= */}
+      ))}
 
       <div className="students-grid">
-
-        {filteredStudents.length === 0 && (
-          <p>No students found.</p>
-        )}
-
-        {filteredStudents.map((student) => {
-
-          const status = connectionStatus[student.id];
-
-          return (
-
+        {students.length === 0 ? (
+          <p>No students found</p>
+        ) : (
+          students.map((student) => (
             <div key={student.id} className="student-card">
-
-              {student.image && (
-                <img src={student.image} alt={student.name} />
-              )}
-
+              <img
+                src={
+                  student.profileImage ||
+                  "https://cdn-icons-png.flaticon.com/512/149/149071.png"
+                }
+                alt={student.name}
+              />
               <h3>{student.name}</h3>
-              <p>{student.course}</p>
-
+              <p>{student.course || "No course"}</p>
               <button
-                className={`connect-btn ${status === "requested" ? "requested" : ""}`}
+                className="connect-btn"
                 onClick={() => handleConnect(student)}
-                disabled={status === "loading" || status === "requested"}
               >
-
-                {status === "loading"
-                  ? "Sending..."
-                  : status === "requested"
-                  ? "Requested ✓"
-                  : "Connect"}
-
+                Connect
               </button>
-
             </div>
-
-          );
-
-        })}
-
+          ))
+        )}
       </div>
-
     </div>
-
   );
 }
 

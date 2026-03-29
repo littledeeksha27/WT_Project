@@ -9,33 +9,52 @@ function Register({ setCurrentPage }) {
 
   const handleRegister = async () => {
 
-    const res = await fetch("http://localhost:5000/api/register",{
+    // validation
+    if(!name || !email || !password){
+      alert("Please fill all fields");
+      return;
+    }
 
-      method:"POST",
+    try{
 
-      headers:{
-        "Content-Type":"application/json"
-      },
+      const res = await fetch("http://localhost:5000/api/auth/register",{
 
-      body:JSON.stringify({
-        name,
-        email,
-        password
-      })
+        method:"POST",
 
-    });
+        headers:{
+          "Content-Type":"application/json"
+        },
 
-    const data = await res.json();
+        body:JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          password
+        })
 
-    if(data.success){
+      });
 
-      alert("Registration successful");
+      if(!res.ok){
+        throw new Error("Server error");
+      }
 
-      setCurrentPage("login");
+      const data = await res.json();
 
-    }else{
+      if(data.success){
 
-      alert(data.message);
+        alert("Registration successful");
+
+        setCurrentPage("login");
+
+      }else{
+
+        alert(data.message);
+
+      }
+
+    }catch(error){
+
+      console.log("Register error:",error);
+      alert("Unable to connect to server");
 
     }
 
@@ -53,18 +72,21 @@ function Register({ setCurrentPage }) {
         <input
         type="text"
         placeholder="Full Name"
+        value={name}
         onChange={(e)=>setName(e.target.value)}
         />
 
         <input
         type="email"
         placeholder="Email"
+        value={email}
         onChange={(e)=>setEmail(e.target.value)}
         />
 
         <input
         type="password"
         placeholder="Password"
+        value={password}
         onChange={(e)=>setPassword(e.target.value)}
         />
 
@@ -88,3 +110,4 @@ function Register({ setCurrentPage }) {
 }
 
 export default Register;
+
